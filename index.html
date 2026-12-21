@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Bot — Mô phỏng thuật toán Minimax &amp; Alpha-Beta</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>Chess Bot Minimax</h1>
+      <p class="subtitle">Mô phỏng thuật toán Minimax, cắt tỉa Alpha-Beta &amp; bảng lượng giá Sunfish PST</p>
+    </div>
+    <div class="header-status">
+      <span id="status-badge" class="status-badge status-white">Lượt Trắng</span>
+      <span id="thinking-indicator" class="thinking-badge hidden">
+        <span class="spinner" aria-hidden="true"></span>
+        Bot đang suy nghĩ...
+      </span>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <!-- Left Column: Eval Bar + Chess Board + Controls -->
+    <section class="board-section">
+      <div class="board-stage">
+        <div class="eval-bar-container" title="Thanh đánh giá thế cờ (+ lợi cho Trắng, - lợi cho Đen)">
+          <div class="eval-bar">
+            <div id="eval-fill" class="eval-fill" style="height: 50%;"></div>
+          </div>
+          <span id="eval-text" class="eval-text">+0.00</span>
+        </div>
+
+        <div class="board-column">
+          <div id="player-bar-top" class="player-bar" aria-label="Thông tin người chơi phía trên"></div>
+
+          <div class="board-wrapper">
+            <div id="chess-board" class="chess-board" role="grid" aria-label="Bàn cờ vua 8x8"></div>
+            <svg id="board-arrow-layer" class="board-arrow-layer" viewBox="0 0 800 800" aria-hidden="true"></svg>
+
+            <div id="promo-modal" class="promo-modal hidden" role="dialog" aria-modal="true" aria-label="Chọn quân phong cấp">
+              <div class="promo-card">
+                <h3>Chọn quân phong cấp</h3>
+                <div id="promo-options" class="promo-options"></div>
+                <button id="promo-cancel" type="button" class="btn btn-secondary btn-sm">Hủy</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="player-bar-bottom" class="player-bar" aria-label="Thông tin người chơi phía dưới"></div>
+        </div>
+      </div>
+
+      <div class="board-actions">
+        <button id="btn-new-game" type="button" class="btn btn-primary">Ván mới</button>
+        <button id="btn-undo" type="button" class="btn btn-secondary" disabled>Đi lại (Undo)</button>
+        <button id="btn-flip" type="button" class="btn btn-secondary">Xoay bàn cờ</button>
+        <button id="btn-best-hint" type="button" class="btn btn-secondary">Gợi ý nước tốt nhất</button>
+        <button id="btn-sound" type="button" class="btn btn-secondary" aria-pressed="true" title="Bật/Tắt âm thanh">🔊 Âm thanh</button>
+      </div>
+
+      <div id="advantage-card" class="advantage-card" aria-label="Tương quan lợi thế giữa hai bên">
+        <div class="advantage-header">
+          <span class="advantage-title">Tương quan lợi thế</span>
+          <span id="advantage-summary" class="advantage-summary">Thế cờ cân bằng</span>
+        </div>
+        <div class="advantage-bar-track" title="Tỷ lệ ưu thế giữa Trắng (trái) và Đen (phải)">
+          <div id="advantage-white-fill" class="advantage-white-fill" style="width: 50%;"></div>
+        </div>
+        <div class="advantage-meta">
+          <span id="advantage-material">Chất quân: Trắng 39 — 39 Đen (Cân bằng)</span>
+          <span id="advantage-eval">Thế cờ: +0.00</span>
+        </div>
+      </div>
+
+      <div id="advisor-legend" class="advisor-legend" aria-label="Chú giải màu gợi ý nước đi">
+        <span class="legend-title">Gợi ý xếp hạng:</span>
+        <span class="legend-item"><i class="legend-swatch hint-rank-1"></i>#1 Tốt nhất</span>
+        <span class="legend-item"><i class="legend-swatch hint-rank-2"></i>#2</span>
+        <span class="legend-item"><i class="legend-swatch hint-rank-3"></i>#3</span>
+        <span class="legend-item"><i class="legend-swatch hint-rank-4"></i>#4</span>
+        <span class="legend-item"><i class="legend-swatch hint-rank-5"></i>#5</span>
+        <span class="legend-item"><i class="legend-swatch hint-rank-other"></i>Khác</span>
+      </div>
+    </section>
+
+    <!-- Middle Column (next to Board): Search Tree Graph Simulation -->
+    <section class="tree-section" aria-label="Mô phỏng cây tìm kiếm Minimax và Alpha-Beta">
+      <div class="card tree-card">
+        <div class="tree-header">
+          <div>
+            <h2 class="card-title">Mô phỏng cây tìm kiếm Minimax &amp; Alpha-Beta</h2>
+            <p id="tree-summary" class="tree-summary">Chưa có dữ liệu cây tìm kiếm.</p>
+          </div>
+
+          <div class="tree-source-tabs" role="tablist" aria-label="Nguồn dữ liệu cây tìm kiếm">
+            <button id="btn-tree-source-bot" type="button" class="btn btn-secondary btn-sm tree-tab active" role="tab" aria-selected="true" disabled>
+              Cây lượt Bot
+            </button>
+            <button id="btn-tree-source-advisor" type="button" class="btn btn-secondary btn-sm tree-tab" role="tab" aria-selected="false" disabled>
+              Cây thế cờ hiện tại
+            </button>
+            <button id="btn-tree-analyze" type="button" class="btn btn-primary btn-sm">
+              Phân tích cây thế cờ
+            </button>
+          </div>
+        </div>
+
+        <div class="tree-toolbar">
+          <div class="tree-legend">
+            <span class="tree-legend-item"><i class="tree-dot dot-max"></i>MAX (Trắng)</span>
+            <span class="tree-legend-item"><i class="tree-dot dot-min"></i>MIN (Đen)</span>
+            <span class="tree-legend-item"><i class="tree-dot dot-pv"></i>Đường tối ưu (PV)</span>
+            <span class="tree-legend-item"><i class="tree-dot dot-pruned"></i>Cắt tỉa α-β</span>
+            <span class="tree-legend-item"><i class="tree-dot dot-tt"></i>TT Hit</span>
+          </div>
+
+          <div class="tree-controls">
+            <button id="btn-tree-pv" type="button" class="btn btn-secondary btn-sm" title="Chỉ mở nhánh tối ưu PV">Mở PV</button>
+            <button id="btn-tree-expand" type="button" class="btn btn-secondary btn-sm" title="Mở toàn bộ nút mẫu đã ghi nhận">Mở tất cả</button>
+            <button id="btn-tree-collapse" type="button" class="btn btn-secondary btn-sm" title="Thu gọn về nút gốc">Thu gọn</button>
+            <span class="tree-divider" aria-hidden="true"></span>
+            <button id="btn-tree-zoom-out" type="button" class="btn btn-secondary btn-sm" aria-label="Thu nhỏ">−</button>
+            <span id="tree-zoom-label" class="tree-zoom-label">100%</span>
+            <button id="btn-tree-zoom-in" type="button" class="btn btn-secondary btn-sm" aria-label="Phóng to">+</button>
+            <button id="btn-tree-fit" type="button" class="btn btn-secondary btn-sm">Vừa khung</button>
+          </div>
+        </div>
+
+        <div class="tree-workspace">
+          <div id="tree-canvas-wrap" class="tree-canvas-wrap" title="Kéo để di chuyển, cuộn chuột để zoom, bấm vào nút để xem chi tiết">
+            <svg id="search-tree-svg" class="search-tree-svg" role="img" aria-label="Đồ thị cây tìm kiếm Minimax"></svg>
+            <div class="tree-canvas-hint">Kéo để di chuyển · Cuộn chuột để Zoom · Bấm vào nút để xem thế cờ · Bấm (+/−) để đóng/mở nhánh</div>
+          </div>
+
+          <aside id="tree-inspector" class="tree-inspector" aria-label="Chi tiết nút trên cây">
+            <div class="empty-hint">Hãy đi một nước, chọn quân cờ hoặc bấm "Phân tích cây thế cờ" để xem đồ thị Minimax.</div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Bot Configuration + Minimax Simulation Metrics -->
+    <aside class="panel-section">
+      <!-- Config Card -->
+      <div class="card">
+        <h2 class="card-title">Cấu hình thuật toán &amp; Trò chơi</h2>
+        <div class="config-grid">
+          <label class="field">
+            <span>Chế độ chơi</span>
+            <select id="game-mode">
+              <option value="ai" selected>Người vs Bot (Minimax)</option>
+              <option value="pvp">2 Người chơi (PvP)</option>
+            </select>
+          </label>
+
+          <label id="player-color-group" class="field">
+            <span>Phe của bạn</span>
+            <select id="player-color">
+              <option value="w" selected>Trắng (Đi trước)</option>
+              <option value="b">Đen (Đi sau)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Độ sâu tìm kiếm (Depth)</span>
+            <select id="search-depth">
+              <option value="1">Depth 1 (Rất nhanh)</option>
+              <option value="2">Depth 2 (Cơ bản)</option>
+              <option value="3" selected>Depth 3 (Cân bằng)</option>
+              <option value="4">Depth 4 (Mạnh)</option>
+              <option value="5">Depth 5 (Cao thủ — Rất sâu)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="toggles-row">
+          <label class="toggle-item">
+            <input id="toggle-alphabeta" type="checkbox" checked />
+            <span>Bật cắt tỉa <strong>Alpha-Beta</strong></span>
+          </label>
+          <label class="toggle-item">
+            <input id="toggle-ordering" type="checkbox" checked />
+            <span>Sắp xếp nước đi (Move Ordering + Killer)</span>
+          </label>
+          <label class="toggle-item">
+            <input id="toggle-quiescence" type="checkbox" checked />
+            <span>Tìm kiếm tĩnh (<strong>Quiescence Search</strong>)</span>
+          </label>
+          <label class="toggle-item">
+            <input id="toggle-tt" type="checkbox" checked />
+            <span>Bảng băm &amp; Tìm kiếm lặp (<strong>TT + ID</strong>)</span>
+          </label>
+          <label class="toggle-item">
+            <input id="toggle-advisor" type="checkbox" checked />
+            <span>Tự động gợi ý nước đi (<strong>Advisor</strong>)</span>
+          </label>
+        </div>
+
+        <p id="depth-warning" class="warning-note hidden">
+          Lưu ý: Ở Depth 4–5 khi tắt Alpha-Beta, số node duyệt sẽ rất lớn và có thể mất rất lâu để tính.
+        </p>
+      </div>
+
+      <!-- Advisor Card -->
+      <div id="advisor-card" class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">Gợi ý nước đi (Advisor)</h2>
+          <span id="advisor-piece-badge" class="advisor-piece-badge">Toàn bàn cờ</span>
+        </div>
+
+        <div class="stats-grid stats-grid-4">
+          <div class="stat-box">
+            <span class="stat-label">Nodes duyệt</span>
+            <strong id="advisor-nodes" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Nhánh cắt tỉa</span>
+            <strong id="advisor-pruned" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Thời gian</span>
+            <strong id="advisor-time" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Tốc độ</span>
+            <strong id="advisor-speed" class="stat-value">—</strong>
+          </div>
+        </div>
+
+        <div class="table-wrap advisor-table-wrap">
+          <table class="candidates-table">
+            <thead>
+              <tr>
+                <th>Hạng</th>
+                <th>Nước đi</th>
+                <th>Điểm</th>
+                <th>Nodes</th>
+                <th>Cắt tỉa</th>
+              </tr>
+            </thead>
+            <tbody id="advisor-body">
+              <tr>
+                <td colspan="5" class="empty-hint">Ấn vào một quân cờ trên bàn để xem gợi ý &amp; hiệu quả thuật toán.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Simulation Stats Card -->
+      <div class="card">
+        <h2 class="card-title">Mô phỏng lượt tính của Minimax</h2>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Nước đi chọn</span>
+            <strong id="stat-move" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Điểm đánh giá</span>
+            <strong id="stat-score" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Nodes đã duyệt</span>
+            <strong id="stat-nodes" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Nhánh cắt tỉa</span>
+            <strong id="stat-pruned" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Thời gian tính</span>
+            <strong id="stat-time" class="stat-value">—</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Tốc độ duyệt</span>
+            <strong id="stat-speed" class="stat-value">—</strong>
+          </div>
+        </div>
+
+        <h3 class="sub-title">Top nước đi Bot cân nhắc ở tầng gốc</h3>
+        <div class="table-wrap">
+          <table class="candidates-table">
+            <thead>
+              <tr>
+                <th>Nước đi</th>
+                <th>Điểm</th>
+                <th>Nodes</th>
+                <th>Cắt tỉa</th>
+              </tr>
+            </thead>
+            <tbody id="candidates-body">
+              <tr>
+                <td colspan="4" class="empty-hint">Chưa có dữ liệu tính toán của Bot.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Move History & FEN Card -->
+      <div class="card">
+        <h2 class="card-title">Lịch sử nước đi &amp; FEN</h2>
+        <div id="move-history" class="move-history">
+          <div class="empty-hint">Chưa có nước đi nào.</div>
+        </div>
+
+        <div class="fen-row">
+          <input id="fen-input" type="text" class="fen-input" spellcheck="false" aria-label="Chuỗi FEN hiện tại" />
+          <button id="btn-load-fen" type="button" class="btn btn-secondary btn-sm">Nạp FEN</button>
+          <button id="btn-copy-fen" type="button" class="btn btn-secondary btn-sm">Sao chép FEN</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
