@@ -1,0 +1,1 @@
+# minimax_chess_tool
